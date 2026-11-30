@@ -12,13 +12,13 @@ jobs:
     - name: Checkout source code
       uses: actions/checkout@v4
 
-    - name: Compile Full Tweak (with Accelerate & C++ Standard)
+    - name: Compile Full Tweak (V4.1)
       run: |
         SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-        clang -O3 -Wall -Wextra -fPIC -dynamiclib -fobjc-arc -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 -framework Foundation -framework UIKit -framework AudioToolbox -framework Accelerate anime_voice.c fishhook.c Tweak.mm -o AnimeVoice_Pro.dylib -lc++
+        clang -O3 -Wall -Wextra -fPIC -dynamiclib -fobjc-arc -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 -framework Foundation -framework UIKit -framework AudioToolbox -framework Accelerate anime_voice.c fishhook.c Tweak.mm -o AnimeVoice_Pro_V4.dylib -lc++
 
     - name: Upload Pro Dylib Artifact
       uses: actions/upload-artifact@v4
       with:
-        name: AnimeVoicePro-dylib
-        path: AnimeVoice_Pro.dylib
+        name: AnimeVoicePro-V4-dylib
+        path: AnimeVoice_Pro_V4.dylib
