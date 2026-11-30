@@ -6,7 +6,6 @@
 #include <mach-o/dyld.h>
 #include <mach-o/nlist.h>
 
-// PAC Bypass cho A12+ (iOS 14+)
 #if __has_feature(ptrauth_calls)
 #include <ptrauth.h>
 #endif
@@ -78,7 +77,6 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings, 
 #else
                     void *signed_replacement = cur->rebindings[j].replacement;
 #endif
-                    // FIX CRASH Kernel: Sử dụng vm_protect thay vì mprotect để tránh bị khoá bộ nhớ
                     vm_protect(mach_task_self(), (vm_address_t)PAGE_START((uintptr_t)&indirect_symbol_bindings[i]), PAGE_SIZE, false, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
                     indirect_symbol_bindings[i] = signed_replacement;
                     goto symbol_loop;
@@ -97,7 +95,8 @@ static void rebind_symbols_for_image(struct rebindings_entry *rebindings, const 
     struct dysymtab_command *dysymtab_cmd = NULL;
     
     uintptr_t cur = (uintptr_t)header + sizeof(mach_header_t);
-    for (uint i = 0; i < header->ncmds; i++, cur += cur_seg_cmd->cmdsize) {
+    // SỬA: Đổi uint thành uint32_t
+    for (uint32_t i = 0; i < header->ncmds; i++, cur += cur_seg_cmd->cmdsize) {
         cur_seg_cmd = (segment_command_t *)cur;
         if (cur_seg_cmd->cmd == LC_SEGMENT_ARCH_DEPENDENT) {
             if (strcmp(cur_seg_cmd->segname, SEG_LINKEDIT) == 0) linkedit_segment = cur_seg_cmd;
@@ -112,11 +111,12 @@ static void rebind_symbols_for_image(struct rebindings_entry *rebindings, const 
     uint32_t *indirect_symtab = (uint32_t *)(linkedit_base + dysymtab_cmd->indirectsymoff);
 
     cur = (uintptr_t)header + sizeof(mach_header_t);
-    for (uint i = 0; i < header->ncmds; i++, cur += cur_seg_cmd->cmdsize) {
+    // SỬA: Đổi uint thành uint32_t
+    for (uint32_t i = 0; i < header->ncmds; i++, cur += cur_seg_cmd->cmdsize) {
         cur_seg_cmd = (segment_command_t *)cur;
         if (cur_seg_cmd->cmd == LC_SEGMENT_ARCH_DEPENDENT) {
             if (strcmp(cur_seg_cmd->segname, SEG_DATA) != 0 && strcmp(cur_seg_cmd->segname, SEG_DATA_CONST) != 0) continue;
-            for (uint j = 0; j < cur_seg_cmd->nsects; j++) {
+            for (uint32_t j = 0; j < cur_seg_cmd->nsects; j++) {
                 section_t *sect = (section_t *)(cur + sizeof(segment_command_t)) + j;
                 if ((sect->flags & SECTION_TYPE) == S_LAZY_SYMBOL_POINTERS || (sect->flags & SECTION_TYPE) == S_NON_LAZY_SYMBOL_POINTERS) {
                     perform_rebinding_with_section(rebindings, sect, slide, symtab, strtab, indirect_symtab);
