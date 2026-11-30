@@ -1,3 +1,4 @@
+// Fishhook Implementation - Đã review cho V4.1
 #include "fishhook.h"
 #include <dlfcn.h>
 #include <stdbool.h>
@@ -46,9 +47,7 @@ static int prepend_rebindings(struct rebindings_entry **rebindings_head,
                               struct rebinding rebindings[],
                               size_t nel) {
     struct rebindings_entry *new_entry = (struct rebindings_entry *) malloc(sizeof(struct rebindings_entry));
-    if (!new_entry) {
-        return -1;
-    }
+    if (!new_entry) return -1;
     new_entry->rebindings = (struct rebinding *) malloc(sizeof(struct rebinding) * nel);
     if (!new_entry->rebindings) {
         free(new_entry);
