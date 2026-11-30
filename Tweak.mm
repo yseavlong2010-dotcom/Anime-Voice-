@@ -8,7 +8,6 @@ static AnimeVoiceState* g_state = NULL;
 static AnimeVoiceParams g_params;
 static BOOL g_enabled = YES;
 
-// Diagnostic stats
 static uint32_t g_lastFrames = 0;
 static float g_lastRMS = 0.0f;
 static NSTimeInterval g_lastHookTime = 0;
@@ -18,12 +17,10 @@ static OSStatus (*orig_AudioUnitRender)(AudioUnit inUnit, AudioUnitRenderActionF
 static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags *ioActionFlags, const AudioTimeStamp *inTimeStamp, UInt32 inOutputBusNumber, UInt32 inNumberFrames, AudioBufferList *ioData) {
     OSStatus status = orig_AudioUnitRender(inUnit, ioActionFlags, inTimeStamp, inOutputBusNumber, inNumberFrames, ioData);
     
-    // ĐỘT PHÁ: Chỉ xử lý luồng Micro (Bus 1) trên Discord, bỏ qua Loa ngoài (Bus 0)
     if (status == noErr && g_enabled && g_state && ioData && inOutputBusNumber == 1 && inNumberFrames <= MAX_SAFE_FRAMES) {
         for (UInt32 i = 0; i < ioData->mNumberBuffers; i++) {
             AudioBuffer *buffer = &ioData->mBuffers[i];
             
-            // Discord thu âm bằng Float32. Nếu không phải float, bỏ qua để chống nhiễu
             if (buffer->mData && buffer->mDataByteSize == inNumberFrames * sizeof(float)) {
                 float *samples = (float *)buffer->mData;
                 float tempOut[MAX_SAFE_FRAMES];
@@ -35,7 +32,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
                     memset(samples + produced, 0, (inNumberFrames - produced) * sizeof(float));
                 }
                 
-                // Trích xuất RMS ra UI (Giới hạn 10 FPS chống lag)
                 NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
                 if (now - g_lastHookTime > 0.1) {
                     g_lastHookTime = now;
@@ -73,7 +69,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     self.view.backgroundColor = [UIColor clearColor];
     self.sliders = [NSMutableArray array];
     
-    // Load Settings
     NSUserDefaults *def = [NSUserDefaults standardUserDefaults];
     g_params.pitch_shift = [def floatForKey:@"av_pitch"] ?: 1.0f;
     g_params.brightness = [def floatForKey:@"av_bright"] ?: 0.2f;
@@ -84,7 +79,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     g_params.chorus_depth = 0.0f;
     g_params.enable_soft_clip = true;
 
-    // Nút nổi thông minh
     self.floatingBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     self.floatingBtn.frame = CGRectMake(20, 100, 50, 50);
     self.floatingBtn.backgroundColor = [[UIColor systemPurpleColor] colorWithAlphaComponent:0.9];
@@ -97,7 +91,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     [self.view addSubview:self.floatingBtn];
     [self resetFadeTimer];
     
-    // Menu Kính mờ
     UIBlurEffect *blurEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
     self.panelView = [[UIVisualEffectView alloc] initWithEffect:blurEffect];
     self.panelView.frame = CGRectMake(20, 160, 290, 420);
@@ -118,13 +111,11 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     [onOff addTarget:self action:@selector(toggleVoice:) forControlEvents:UIControlEventValueChanged];
     [self.panelView.contentView addSubview:onOff];
     
-    // Live dB Meter
     self.meterView = [[UIProgressView alloc] initWithFrame:CGRectMake(15, 45, 260, 5)];
     self.meterView.progressTintColor = [UIColor systemGreenColor];
     self.meterView.trackTintColor = [UIColor darkGrayColor];
     [self.panelView.contentView addSubview:self.meterView];
     
-    // Presets
     UISegmentedControl *presetCtrl = [[UISegmentedControl alloc] initWithItems:@[@"Gốc", @"Trầm", @"Baby", @"Quỷ"]];
     presetCtrl.frame = CGRectMake(15, 60, 260, 30);
     presetCtrl.selectedSegmentIndex = 0;
@@ -132,7 +123,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     [presetCtrl addTarget:self action:@selector(presetChanged:) forControlEvents:UIControlEventValueChanged];
     [self.panelView.contentView addSubview:presetCtrl];
     
-    // Sliders
     [self addSlider:@"🎚️ Pitch (Ép Giọng)" y:100 min:0.4 max:2.0 value:g_params.pitch_shift tag:0];
     [self addSlider:@"✨ Clarity (Độ Trong)" y:145 min:0.0 max:1.5 value:g_params.brightness tag:1];
     [self addSlider:@"🎤 Pre-Amp (Độ Nhạy)" y:190 min:1.0 max:5.0 value:g_params.pre_amp tag:2];
@@ -140,7 +130,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     [self addSlider:@"🌊 Reverb (Vang 3D)" y:280 min:0.0 max:1.0 value:g_params.reverb_level tag:4];
     [self addSlider:@"🔇 Gate (Lọc Tiếng Ồn)" y:325 min:0.0 max:0.1 value:g_params.noise_gate tag:5];
     
-    // Bảng Chẩn Đoán (Console)
     self.diagLabel = [[UILabel alloc] initWithFrame:CGRectMake(15, 375, 260, 35)];
     self.diagLabel.numberOfLines = 2;
     self.diagLabel.font = [UIFont fontWithName:@"Courier-Bold" size:10];
@@ -150,10 +139,10 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     self.diagLabel.clipsToBounds = YES;
     [self.panelView.contentView addSubview:self.diagLabel];
     
-    // Timer update Console & Meter
     self.uiTimer = [NSTimer scheduledTimerWithTimeInterval:0.1 repeats:YES block:^(NSTimer * _Nonnull timer) {
+        (void)timer; // SỬA: Loại bỏ cảnh báo unused variable
         float db = 20 * log10f(g_lastRMS + 1e-6);
-        float progress = (db + 60.0f) / 60.0f; // Map -60dB -> 0dB to 0.0 -> 1.0
+        float progress = (db + 60.0f) / 60.0f;
         [self.meterView setProgress:fmaxf(0.0f, fminf(1.0f, progress)) animated:YES];
         
         self.diagLabel.text = [NSString stringWithFormat:@" HOOK: ACTIVE | BUS: 1 (MIC)\n FRAMES: %d | VOL: %.1f dB", g_lastFrames, db];
@@ -218,7 +207,6 @@ static OSStatus my_AudioUnitRender(AudioUnit inUnit, AudioUnitRenderActionFlags 
     self.floatingBtn.alpha = 1.0;
     
     if (pan.state == UIGestureRecognizerStateEnded) {
-        // Auto-Snap về lề
         CGFloat edgeX = (p.x < self.view.bounds.size.width / 2) ? 35 : self.view.bounds.size.width - 35;
         [UIView animateWithDuration:0.3 animations:^{ self.floatingBtn.center = CGPointMake(edgeX, p.y); }];
         [self resetFadeTimer];
