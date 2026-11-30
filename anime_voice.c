@@ -1,3 +1,4 @@
+// Phiên bản V4.1 - Tối ưu DSP & Accelerate
 #include "anime_voice.h"
 #include <stdlib.h>
 #include <math.h>
@@ -31,10 +32,9 @@ EXPORT void anime_voice_destroy(AnimeVoiceState* state) {
 }
 
 EXPORT const char *anime_voice_version(void) {
-    return "AnimeVoice Pro v4.0 - UI Tool Xả Core";
+    return "AnimeVoice Pro V4.1 - Ultimate Core";
 }
 
-// Mạch Saturation tạo tiếng gầm gừ/réo rắt cho Ác Quỷ
 static inline float soft_clip(float x) {
     if (x < -3.0f) return -1.0f;
     if (x > 3.0f) return 1.0f;
@@ -42,10 +42,11 @@ static inline float soft_clip(float x) {
 }
 
 EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, uint32_t input_frames, float *output, uint32_t output_capacity, const AnimeVoiceParams *params) {
+    // Khoá an toàn chống Crash 100%
     if (!state || !input || !output || input_frames < 2 || output_capacity == 0 || !params) return 0;
 
     float pitch = params->pitch_shift;
-    if (pitch < 0.3f) pitch = 0.3f;
+    if (pitch < 0.3f) pitch = 0.3f; // Chặn chia cho 0
     
     float brightness = params->brightness;
     float reverb = params->reverb_level;
@@ -64,37 +65,32 @@ EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, 
         
         if (index + 1 >= input_frames) break;
 
-        // Nội suy & Pre-Amp (Độ nhạy Micro)
         float sample = input[index] + (input[index + 1] - input[index]) * fraction;
         sample *= preamp; 
         
-        // Cổng cắt ồn (Gate)
         if (fabsf(sample) < gate) {
             sample *= 0.05f;
         }
 
-        // Độ trong trẻo (Clarity)
         float emphasized = sample + brightness * (sample - state->prev_sample);
         state->prev_sample = sample;
 
-        // LFO (Bộ tạo dao động vòng cho Robot/Cyborg)
         state->lfo_phase += 0.02f;
         if (state->lfo_phase > M_PI * 2.0f) state->lfo_phase -= M_PI * 2.0f;
         int chorus_offset = (int)((sinf(state->lfo_phase) * 0.5f + 0.5f) * 80.0f * chorus);
         
-        // Vang 3D (Delay & Feedback)
         int read_index = (state->delay_index - 1500 - chorus_offset + DELAY_BUFFER_SIZE) % DELAY_BUFFER_SIZE;
+        if (read_index < 0) read_index += DELAY_BUFFER_SIZE; // Tránh lỗi truy cập mảng âm
+        
         float delayed_sample = state->delay_buffer[read_index];
         float reverb_out = emphasized + (delayed_sample * 0.6f);
         
         state->delay_buffer[state->delay_index] = emphasized + (delayed_sample * 0.4f);
         state->delay_index = (state->delay_index + 1) % DELAY_BUFFER_SIZE;
 
-        // Tổng hợp âm
         float final_sample = emphasized * (1.0f - reverb) + reverb_out * reverb;
         final_sample *= vol;
 
-        // Saturation / Limiter
         if (params->enable_soft_clip) {
             final_sample = soft_clip(final_sample);
         } else {
