@@ -1,4 +1,3 @@
-// Phiên bản V4.1 - Tối ưu DSP & Accelerate
 #include "anime_voice.h"
 #include <stdlib.h>
 #include <math.h>
@@ -23,7 +22,7 @@ struct AnimeVoiceState {
 EXPORT AnimeVoiceState* anime_voice_create(int sample_rate) {
     AnimeVoiceState* state = (AnimeVoiceState*)calloc(1, sizeof(AnimeVoiceState));
     if (!state) return NULL;
-    state->sample_rate = sample_rate > 0 ? sample_rate : 44100;
+    state->sample_rate = sample_rate > 0 ? sample_rate : 48000; // Discord thường dùng 48kHz
     return state;
 }
 
@@ -31,8 +30,12 @@ EXPORT void anime_voice_destroy(AnimeVoiceState* state) {
     if (state) free(state);
 }
 
-EXPORT const char *anime_voice_version(void) {
-    return "AnimeVoice Pro V4.1 - Ultimate Core";
+// Tính RMS để đẩy ra UI làm Thanh đo âm lượng (Live dB Meter)
+EXPORT float anime_voice_get_rms(const float *buffer, uint32_t frames) {
+    if (!buffer || frames == 0) return 0.0f;
+    float rms = 0.0f;
+    vDSP_rmsqv(buffer, 1, &rms, frames); // Dùng phần cứng tính siêu tốc
+    return rms;
 }
 
 static inline float soft_clip(float x) {
@@ -42,12 +45,9 @@ static inline float soft_clip(float x) {
 }
 
 EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, uint32_t input_frames, float *output, uint32_t output_capacity, const AnimeVoiceParams *params) {
-    // Khoá an toàn chống Crash 100%
     if (!state || !input || !output || input_frames < 2 || output_capacity == 0 || !params) return 0;
 
-    float pitch = params->pitch_shift;
-    if (pitch < 0.3f) pitch = 0.3f; // Chặn chia cho 0
-    
+    float pitch = params->pitch_shift < 0.3f ? 0.3f : params->pitch_shift;
     float brightness = params->brightness;
     float reverb = params->reverb_level;
     float preamp = params->pre_amp;
@@ -62,15 +62,12 @@ EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, 
         float position = (float)i * pitch;
         uint32_t index = (uint32_t)position;
         float fraction = position - (float)index;
-        
         if (index + 1 >= input_frames) break;
 
         float sample = input[index] + (input[index + 1] - input[index]) * fraction;
         sample *= preamp; 
         
-        if (fabsf(sample) < gate) {
-            sample *= 0.05f;
-        }
+        if (fabsf(sample) < gate) sample *= 0.05f;
 
         float emphasized = sample + brightness * (sample - state->prev_sample);
         state->prev_sample = sample;
@@ -80,7 +77,7 @@ EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, 
         int chorus_offset = (int)((sinf(state->lfo_phase) * 0.5f + 0.5f) * 80.0f * chorus);
         
         int read_index = (state->delay_index - 1500 - chorus_offset + DELAY_BUFFER_SIZE) % DELAY_BUFFER_SIZE;
-        if (read_index < 0) read_index += DELAY_BUFFER_SIZE; // Tránh lỗi truy cập mảng âm
+        if (read_index < 0) read_index += DELAY_BUFFER_SIZE;
         
         float delayed_sample = state->delay_buffer[read_index];
         float reverb_out = emphasized + (delayed_sample * 0.6f);
@@ -91,14 +88,7 @@ EXPORT uint32_t anime_voice_process(AnimeVoiceState* state, const float *input, 
         float final_sample = emphasized * (1.0f - reverb) + reverb_out * reverb;
         final_sample *= vol;
 
-        if (params->enable_soft_clip) {
-            final_sample = soft_clip(final_sample);
-        } else {
-            if (final_sample > 1.0f) final_sample = 1.0f;
-            if (final_sample < -1.0f) final_sample = -1.0f;
-        }
-        
-        output[i] = final_sample;
+        output[i] = params->enable_soft_clip ? soft_clip(final_sample) : fmaxf(-1.0f, fminf(1.0f, final_sample));
     }
     return produced;
 }
