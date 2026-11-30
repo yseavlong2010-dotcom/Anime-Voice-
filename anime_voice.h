@@ -1,3 +1,4 @@
+// Phiên bản V4.1 - Đã rà soát & tối ưu chuẩn C/C++
 #ifndef ANIME_VOICE_H
 #define ANIME_VOICE_H
 
@@ -12,11 +13,11 @@ typedef struct {
     float pitch_shift;    // Ép kiểu giọng (Cao/Thấp)
     float brightness;     // Độ trong trẻo (Clarity)
     float reverb_level;   // Vang 3D
-    float pre_amp;        // MỚI: Độ nhạy Micro (Input Gain)
+    float pre_amp;        // Độ nhạy Micro (Input Gain)
     float volume_boost;   // Master Out (Độ to cuối)
     float noise_gate;     // Gate cắt ồn
-    float chorus_depth;   // LFO làm rung giọng (Cyborg/Ác quỷ)
-    bool enable_soft_clip;// Saturation (Làm rè/Gầm gừ)
+    float chorus_depth;   // LFO làm rung giọng 
+    bool enable_soft_clip;// Saturation (Làm rè)
 } AnimeVoiceParams;
 
 typedef struct AnimeVoiceState AnimeVoiceState;
@@ -34,4 +35,4 @@ const char *anime_voice_version(void);
 #ifdef __cplusplus
 }
 #endif
-#endif
+#endif // ANIME_VOICE_H
