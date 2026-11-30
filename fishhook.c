@@ -1,4 +1,3 @@
-// Fishhook Implementation - Đã review cho V4.1
 #include "fishhook.h"
 #include <dlfcn.h>
 #include <stdbool.h>
@@ -12,6 +11,11 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
+
+// BỔ SUNG QUAN TRỌNG: Xử lý PAC (Pointer Authentication) cho Chip A12+
+#if __has_feature(ptrauth_calls)
+#include <ptrauth.h>
+#endif
 
 #ifdef __LP64__
 typedef struct mach_header_64 mach_header_t;
@@ -84,10 +88,27 @@ static void perform_rebinding_with_section(struct rebindings_entry *rebindings,
                 if (symbol_name_longer_than_1 && strcmp(&symbol_name[1], cur->rebindings[j].name) == 0) {
                     if (cur->rebindings[j].replaced != NULL &&
                         indirect_symbol_bindings[i] != cur->rebindings[j].replacement) {
+                        
+                        // FIX CRASH PAC ARM64e: Ký lại con trỏ gốc trước khi lưu
+#if __has_feature(ptrauth_calls)
+                        *(cur->rebindings[j].replaced) = ptrauth_sign_unauthenticated(
+                            ptrauth_strip(indirect_symbol_bindings[i], ptrauth_key_asia),
+                            ptrauth_key_asia, 0);
+#else
                         *(cur->rebindings[j].replaced) = indirect_symbol_bindings[i];
+#endif
                     }
+                    
+                    // FIX CRASH PAC ARM64e: Ký con trỏ mới trước khi ghi đè vào bộ nhớ
+#if __has_feature(ptrauth_calls)
+                    void *signed_replacement = ptrauth_sign_unauthenticated(
+                        cur->rebindings[j].replacement, ptrauth_key_asia, 0);
+#else
+                    void *signed_replacement = cur->rebindings[j].replacement;
+#endif
+                    
                     mprotect((void *)PAGE_START((uintptr_t)indirect_symbol_bindings), PAGE_SIZE, PROT_READ | PROT_WRITE);
-                    indirect_symbol_bindings[i] = cur->rebindings[j].replacement;
+                    indirect_symbol_bindings[i] = signed_replacement;
                     goto symbol_loop;
                 }
             }
